@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI课程学习助手 - 每日课表推送</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <div class="logo-section">
+                    <div class="logo-wrapper">
+                        <div class="logo">🌱</div>
+                    </div>
+                    <div class="title-group">
+                        <h1>AI课程学习助手</h1>
+                        <p class="subtitle">0基础→AI应用开发工程师</p>
+                    </div>
+                </div>
+                <div class="date-display">
+                    <div class="current-date" id="currentDate"></div>
+                    <div class="study-progress" id="studyProgress"></div>
+                    <div class="progress-bar-mini">
+                        <div class="progress-bar-mini-fill" id="progressBarMini"></div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div class="navigation-buttons">
+            <button class="nav-btn" id="prevDayBtn">
+                <span>←</span> 前一天
+            </button>
+            <button class="nav-btn" id="todayBtn">
+                <span>🏠</span> 返回今天
+            </button>
+        </div>
+
+        <main class="main-content">
+            <section class="today-card" id="todayCard">
+                <div class="card-header">
+                    <span class="card-badge" id="todayBadge">📅 今日课程</span>
+                    <span class="phase-tag" id="phaseTag">python与工程地基</span>
+                </div>
+                <div class="card-body">
+                    <div class="image-section">
+                        <img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=minimalist%20natural%20organic%20learning%20study%20environment%20with%20plants%20and%20wooden%20desk%2C%20warm%20earth%20tones%2C%20soft%20natural%20light%2C%20clean%20aesthetic%2C%20cozy%20atmosphere&image_size=landscape_16_9" alt="学习环境" class="section-image">
+                        <div class="image-overlay">
+                            <span class="image-overlay-text">🌿 自然学习环境</span>
+                        </div>
+                    </div>
+                    
+                    <h2 class="theme-title" id="themeTitle">Python快速上手（一）</h2>
+                    <div class="week-info">
+                        <span class="week-label">第 <strong id="weekNumber">1</strong> 周</span>
+                        <span class="day-label" id="dayLabel">学习日 1</span>
+                    </div>
+                    
+                    <div class="topics-section">
+                        <h3 class="section-title">📌 今日知识点</h3>
+                        <div class="topics-list" id="topicsList">
+                            <span class="topic-tag">变量</span>
+                            <span class="topic-tag">数据类型</span>
+                            <span class="topic-tag">输入输出</span>
+                            <span class="topic-tag">字符串操作</span>
+                        </div>
+                    </div>
+
+                    <div class="course-section">
+                        <h3 class="section-title">🎬 课程推荐</h3>
+                        <div class="course-card" id="courseCard">
+                            <div class="course-platform" id="coursePlatform">B站</div>
+                            <div class="course-info">
+                                <div class="course-search" id="courseSearch">黑马程序员 Python入门教程 2024</div>
+                                <div class="course-content" id="courseContent">P1-P60</div>
+                            </div>
+                            <a href="#" class="course-link" id="courseLink" target="_blank">
+                                <span>立即学习</span>
+                                <svg class="arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M5 12h14M12 5l7 7-7 7"/>
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="mastery-section">
+                        <h3 class="section-title">✅ 必掌握技能</h3>
+                        <p class="mastery-text" id="masteryText">能独立运行Python程序，完成基本的数据操作</p>
+                    </div>
+
+                    <div class="assessment-section">
+                        <h3 class="section-title">📝 考核内容</h3>
+                        <p class="assessment-text" id="assessmentText">完成当天代码练习，并提交至GitHub</p>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="markCompleted">
+                            <span>✓</span> 标记已完成
+                        </button>
+                        <button class="btn btn-secondary" id="openSelfTest">
+                            <span>📊</span> 记录学习情况
+                        </button>
+                    </div>
+                </div>
+                <div class="status-bar" id="statusBar">
+                    <span class="status-text">学习状态：<span id="statusText">未开始</span></span>
+                    <div class="status-indicator" id="statusIndicator"></div>
+                </div>
+            </section>
+
+            <section class="calendar-section">
+                <div class="calendar-header">
+                    <h2>📅 课程日历</h2>
+                    <div class="calendar-nav">
+                        <button class="nav-btn-calendar" id="prevMonth">‹</button>
+                        <span class="current-month" id="currentMonth"></span>
+                        <button class="nav-btn-calendar" id="nextMonth">›</button>
+                    </div>
+                </div>
+                <div class="calendar-grid" id="calendarGrid">
+                    <div class="calendar-weekdays">
+                        <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                    </div>
+                    <div class="calendar-days" id="calendarDays"></div>
+                </div>
+            </section>
+
+            <section class="progress-section">
+                <h2>📈 学习进度</h2>
+                <div class="progress-overview">
+                    <div class="progress-item">
+                        <div class="progress-circle">
+                            <svg viewBox="0 0 100 100">
+                                <circle cx="50" cy="50" r="45" fill="none" stroke-width="8"/>
+                                <circle cx="50" cy="50" r="45" fill="none" stroke-width="8" stroke-linecap="round" id="totalProgressCircle" stroke-dasharray="283" stroke-dashoffset="283"/>
+                            </svg>
+                            <div class="progress-text">
+                                <span class="progress-value" id="totalProgress">0%</span>
+                                <span class="progress-label">总进度</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="progress-stats">
+                        <div class="stat-item">
+                            <span class="stat-value" id="completedDays">0</span>
+                            <span class="stat-label">已完成天数</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-value" id="totalDays">112</span>
+                            <span class="stat-label">总学习天数</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-value" id="streakDays">0</span>
+                            <span class="stat-label">连续学习</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-value" id="phaseProgress">0%</span>
+                            <span class="stat-label">当前阶段</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="phase-progress-bars">
+                    <h3>各阶段进度</h3>
+                    <div class="phase-bar" id="phaseBar1">
+                        <span class="phase-name">W1-W2: Python基础</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar2">
+                        <span class="phase-name">W3-W4: ML/DL入门</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar3">
+                        <span class="phase-name">W5-W6: LLM与API</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar4">
+                        <span class="phase-name">W7-W8: RAG项目</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar5">
+                        <span class="phase-name">W9-W10: Agent开发</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar6">
+                        <span class="phase-name">W11-W23: 面试准备</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="knowledge-base-section">
+                <h2>📚 RAG知识库</h2>
+                <p style="font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 1rem;">存储你学到的知识，随时检索复习</p>
+                
+                <!-- API配置区域 -->
+                <div class="api-config-section">
+                    <div class="api-config-header">
+                        <span>⚙️ API配置</span>
+                        <button class="btn btn-secondary btn-sm" id="toggleApiConfig">展开/收起</button>
+                    </div>
+                    <div class="api-config-form" id="apiConfigForm">
+                        <div class="api-input-group">
+                            <label>DeepSeek API Key（LLM调用）</label>
+                            <input type="text" id="deepseekApiKey" placeholder="输入DeepSeek API Key" value="">
+                        </div>
+                        <div class="api-input-group">
+                            <label>智源BGE API Key（Embedding）</label>
+                            <input type="text" id="bgeApiKey" placeholder="输入智源BGE API Key（可选）" value="">
+                        </div>
+                        <button class="btn btn-primary btn-sm" id="saveApiKeys">保存配置</button>
+                    </div>
+                </div>
+
+                <!-- 添加知识按钮 -->
+                <button class="btn btn-primary" id="addKnowledgeBtn" style="margin-bottom: 1rem;">
+                    <span>📝</span> 添加新知识
+                </button>
+
+                <!-- 搜索区域 -->
+                <div class="search-section">
+                    <div class="search-box">
+                        <input type="text" id="knowledgeSearchInput" placeholder="搜索知识库中的内容...">
+                        <button class="btn btn-primary search-btn" id="searchBtn">
+                            <span>🔍</span> 搜索
+                        </button>
+                    </div>
+                    <div class="search-options">
+                        <label>
+                            <input type="checkbox" id="useSemanticSearch" checked>
+                            启用语义搜索
+                        </label>
+                        <label>
+                            <input type="checkbox" id="useAiAnswer">
+                            AI生成回答
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 搜索结果 -->
+                <div class="search-results" id="searchResults">
+                    <div class="empty-state">
+                        <span class="empty-icon">🔍</span>
+                        <p>输入关键词搜索知识库</p>
+                    </div>
+                </div>
+
+                <!-- AI回答区域 -->
+                <div class="ai-answer-section" id="aiAnswerSection" style="display: none;">
+                    <h3 class="section-title">🤖 AI解答</h3>
+                    <div class="ai-answer-content" id="aiAnswerContent">
+                        <div class="loading-spinner"></div>
+                        <p>AI正在思考中...</p>
+                    </div>
+                    <div class="ai-sources" id="aiSources">
+                        <h4>📖 参考来源</h4>
+                        <ul id="sourceList"></ul>
+                    </div>
+                </div>
+
+                <!-- 知识库列表 -->
+                <div class="knowledge-list-header">
+                    <span>📋 我的知识库</span>
+                    <span class="knowledge-count" id="knowledgeCount">0 条记录</span>
+                </div>
+                <div class="knowledge-list" id="knowledgeList">
+                    <div class="empty-state">
+                        <span class="empty-icon">📚</span>
+                        <p>暂无知识记录，点击上方按钮添加</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="history-section">
+                <h2>📋 学习记录</h2>
+                <p style="font-size: 0.8125rem; color: var(--text-muted); margin-bottom: 1rem;">💡 点击记录可编辑笔记</p>
+                <div class="history-list" id="historyList">
+                    <div class="empty-state">
+                        <span class="empty-icon">📝</span>
+                        <p>暂无学习记录，开始你的学习之旅吧！</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <div class="modal-overlay" id="modalOverlay">
+            <div class="modal" id="selfTestModal">
+                <div class="modal-header">
+                    <h3 id="modalTitle">📊 记录学习情况</h3>
+                    <button class="close-btn" id="closeModal">✕</button>
+                </div>
+                <div class="modal-body">
+                    <p class="modal-desc" id="modalDesc">根据学习内容，记录你的掌握程度和学习心得：</p>
+                    <div class="rating-scale">
+                        <div class="rating-option" data-value="1">
+                            <span class="rating-icon">😰</span>
+                            <span class="rating-text">完全不懂</span>
+                        </div>
+                        <div class="rating-option" data-value="2">
+                            <span class="rating-icon">😕</span>
+                            <span class="rating-text">不太理解</span>
+                        </div>
+                        <div class="rating-option" data-value="3">
+                            <span class="rating-icon">😊</span>
+                            <span class="rating-text">基本掌握</span>
+                        </div>
+                        <div class="rating-option" data-value="4">
+                            <span class="rating-icon">😎</span>
+                            <span class="rating-text">熟练掌握</span>
+                        </div>
+                        <div class="rating-option" data-value="5">
+                            <span class="rating-icon">🚀</span>
+                            <span class="rating-text">精通运用</span>
+                        </div>
+                    </div>
+                    <div class="notes-section">
+                        <label for="notesInput">学习笔记</label>
+                        <textarea id="notesInput" placeholder="记录今天的学习心得、遇到的问题..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="submitTest">保存记录</button>
+                    <button class="btn btn-secondary" id="cancelTest">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 添加知识模态框 -->
+        <div class="modal-overlay" id="knowledgeModalOverlay">
+            <div class="modal" id="knowledgeModal">
+                <div class="modal-header">
+                    <h3 id="knowledgeModalTitle">📝 添加新知识</h3>
+                    <button class="close-btn" id="closeKnowledgeModal">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="knowledgeTitle">知识标题</label>
+                        <input type="text" id="knowledgeTitle" placeholder="输入知识标题">
+                    </div>
+                    <div class="form-group">
+                        <label for="knowledgeContent">知识内容</label>
+                        <textarea id="knowledgeContent" placeholder="详细描述你学到的知识内容..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="knowledgeTags">标签（用逗号分隔）</label>
+                        <input type="text" id="knowledgeTags" placeholder="例如：Python, 机器学习, RAG">
+                    </div>
+                    <div class="form-group">
+                        <label for="knowledgeSource">来源链接（可选）</label>
+                        <input type="url" id="knowledgeSource" placeholder="输入学习来源的链接">
+                    </div>
+                    <div class="form-hint">
+                        ⚠️ 添加知识时会调用Embedding API生成向量，请确保已配置API Key
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="saveKnowledgeBtn">保存知识</button>
+                    <button class="btn btn-secondary" id="cancelKnowledgeBtn">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="notification" id="notification">
+            <span class="notification-icon" id="notificationIcon">✓</span>
+            <span class="notification-text" id="notificationText">操作成功</span>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

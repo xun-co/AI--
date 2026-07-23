@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI课程学习助手 - 每日课表推送</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <div class="header-content">
+                <div class="logo-section">
+                    <div class="logo">📚</div>
+                    <div class="title-group">
+                        <h1 class="title">AI课程学习助手</h1>
+                        <p class="subtitle">0基础→AI应用开发工程师</p>
+                    </div>
+                </div>
+                <div class="date-display">
+                    <div class="current-date" id="currentDate"></div>
+                    <div class="study-progress" id="studyProgress"></div>
+                </div>
+            </div>
+        </header>
+
+        <main class="main-content">
+            <section class="today-card" id="todayCard">
+                <div class="card-header">
+                    <span class="card-badge" id="todayBadge">📅 今日课程</span>
+                    <span class="phase-tag" id="phaseTag">python与工程地基</span>
+                </div>
+                <div class="card-body">
+                    <h2 class="theme-title" id="themeTitle">Python快速上手（一）</h2>
+                    <div class="week-info">
+                        <span class="week-label">第 <strong id="weekNumber">1</strong> 周</span>
+                        <span class="day-label" id="dayLabel">学习日 1</span>
+                    </div>
+                    
+                    <div class="topics-section">
+                        <h3 class="section-title">📌 今日知识点</h3>
+                        <div class="topics-list" id="topicsList">
+                            <span class="topic-tag">变量</span>
+                            <span class="topic-tag">数据类型</span>
+                            <span class="topic-tag">输入输出</span>
+                            <span class="topic-tag">字符串操作</span>
+                        </div>
+                    </div>
+
+                    <div class="course-section">
+                        <h3 class="section-title">🎬 课程推荐</h3>
+                        <div class="course-card" id="courseCard">
+                            <div class="course-platform" id="coursePlatform">B站</div>
+                            <div class="course-info">
+                                <div class="course-search" id="courseSearch">黑马程序员 Python入门教程 2024</div>
+                                <div class="course-content" id="courseContent">P1-P60</div>
+                            </div>
+                            <a href="#" class="course-link" id="courseLink" target="_blank">
+                                <span>立即学习</span>
+                                <svg class="arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M5 12h14M12 5l7 7-7 7"/>
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="mastery-section">
+                        <h3 class="section-title">✅ 必掌握技能</h3>
+                        <p class="mastery-text" id="masteryText">能独立运行Python程序，完成基本的数据操作</p>
+                    </div>
+
+                    <div class="assessment-section">
+                        <h3 class="section-title">📝 考核内容</h3>
+                        <p class="assessment-text" id="assessmentText">完成当天代码练习，并提交至GitHub</p>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button class="btn btn-primary" id="markCompleted">
+                            <span>✓</span> 标记已完成
+                        </button>
+                        <button class="btn btn-secondary" id="openSelfTest">
+                            <span>📊</span> 自测掌握程度
+                        </button>
+                    </div>
+                </div>
+                <div class="status-bar" id="statusBar">
+                    <span class="status-text">学习状态：<span id="statusText">未开始</span></span>
+                    <div class="status-indicator" id="statusIndicator"></div>
+                </div>
+            </section>
+
+            <section class="calendar-section">
+                <div class="calendar-header">
+                    <h2>📅 课程日历</h2>
+                    <div class="calendar-nav">
+                        <button class="nav-btn" id="prevMonth">‹</button>
+                        <span class="current-month" id="currentMonth"></span>
+                        <button class="nav-btn" id="nextMonth">›</button>
+                    </div>
+                </div>
+                <div class="calendar-grid" id="calendarGrid">
+                    <div class="calendar-weekdays">
+                        <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                    </div>
+                    <div class="calendar-days" id="calendarDays"></div>
+                </div>
+            </section>
+
+            <section class="progress-section">
+                <h2>📈 学习进度</h2>
+                <div class="progress-overview">
+                    <div class="progress-item">
+                        <div class="progress-circle">
+                            <svg viewBox="0 0 100 100">
+                                <circle cx="50" cy="50" r="45" fill="none" stroke="#e0e0e0" stroke-width="8"/>
+                                <circle cx="50" cy="50" r="45" fill="none" stroke="#6366f1" stroke-width="8" stroke-linecap="round" id="totalProgressCircle" stroke-dasharray="283" stroke-dashoffset="283"/>
+                            </svg>
+                            <div class="progress-text">
+                                <span class="progress-value" id="totalProgress">0%</span>
+                                <span class="progress-label">总进度</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="progress-stats">
+                        <div class="stat-item">
+                            <span class="stat-value" id="completedDays">0</span>
+                            <span class="stat-label">已完成天数</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-value" id="totalDays">112</span>
+                            <span class="stat-label">总学习天数</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-value" id="streakDays">0</span>
+                            <span class="stat-label">连续学习</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-value" id="phaseProgress">0%</span>
+                            <span class="stat-label">当前阶段</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="phase-progress-bars">
+                    <h3>各阶段进度</h3>
+                    <div class="phase-bar" id="phaseBar1">
+                        <span class="phase-name">W1-W2: Python基础</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar2">
+                        <span class="phase-name">W3-W4: ML/DL入门</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar3">
+                        <span class="phase-name">W5-W6: LLM与API</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar4">
+                        <span class="phase-name">W7-W8: RAG项目</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar5">
+                        <span class="phase-name">W9-W10: Agent开发</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                    <div class="phase-bar" id="phaseBar6">
+                        <span class="phase-name">W11-W23: 面试准备</span>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="phase-percent">0%</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="history-section">
+                <h2>📋 学习记录</h2>
+                <div class="history-list" id="historyList">
+                    <div class="empty-state">
+                        <span class="empty-icon">📝</span>
+                        <p>暂无学习记录，开始你的学习之旅吧！</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <div class="modal-overlay" id="modalOverlay">
+            <div class="modal" id="selfTestModal">
+                <div class="modal-header">
+                    <h3>📊 自测掌握程度</h3>
+                    <button class="close-btn" id="closeModal">✕</button>
+                </div>
+                <div class="modal-body">
+                    <p class="modal-desc">根据今日学习内容，评估自己的掌握程度：</p>
+                    <div class="rating-scale">
+                        <div class="rating-option" data-value="1">
+                            <span class="rating-icon">😰</span>
+                            <span class="rating-text">完全不懂</span>
+                        </div>
+                        <div class="rating-option" data-value="2">
+                            <span class="rating-icon">😕</span>
+                            <span class="rating-text">不太理解</span>
+                        </div>
+                        <div class="rating-option" data-value="3">
+                            <span class="rating-icon">😊</span>
+                            <span class="rating-text">基本掌握</span>
+                        </div>
+                        <div class="rating-option" data-value="4">
+                            <span class="rating-icon">😎</span>
+                            <span class="rating-text">熟练掌握</span>
+                        </div>
+                        <div class="rating-option" data-value="5">
+                            <span class="rating-icon">🚀</span>
+                            <span class="rating-text">精通运用</span>
+                        </div>
+                    </div>
+                    <div class="notes-section">
+                        <label for="notesInput">学习笔记（可选）</label>
+                        <textarea id="notesInput" placeholder="记录今天的学习心得、遇到的问题..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="submitTest">提交评估</button>
+                    <button class="btn btn-secondary" id="cancelTest">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="notification" id="notification">
+            <span class="notification-icon" id="notificationIcon">✓</span>
+            <span class="notification-text" id="notificationText">操作成功</span>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

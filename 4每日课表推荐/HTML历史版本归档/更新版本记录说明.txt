@@ -1,0 +1,13 @@
+第一版：最初稿，基础功能具备：根据‘AAA课程表(最终版).docx’，实现：课程点击直达功能；课程表每日推送功能； 标记完成功能；自测评估功能；进度追踪功能，学习日历功能，学习记录功能；等基础功能具备。 （并上传到GitHub Pages仓库部署，添加网页后端：使用 localStorage 存储进度，增加后端存储：将进度JSON存在Gist上。直接上传三个文件（index.html, style.css, script.js），出现HTML网址：https://你的用户名.github.io/仓库名/）                                                   
+
+  第二版：优化了UI设计页面及CSS样式，添加美丽风景照片。添加功能：学习记录课书写及保存；添加前一天功能，能自动跳转，查查记录；添加RAG知识库（完整向量检索版：Embedding API + LLM API）及本地检索功能；添加网页搜索与回答功能；（技术栈：- 存储 ：IndexedDB（存储知识条目和向量）
+- Embedding API ：智源BGE（免费中文Embedding服务）或 HuggingFace Inference API
+- LLM API ：DeepSeek
+- 向量计算 ：前端JavaScript实现余弦相似度）- 创建知识库管理界面 （HTML/CSS）
+- 实现IndexedDB存储逻辑 （含向量存储）
+- 集成Embedding API （JavaScript）
+- 实现向量检索算法 （余弦相似度）
+- 集成LLM API调用 （JavaScript）
+- 添加搜索历史记录
+- 本地测试
+- 部署到GitHub Pages
