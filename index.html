@@ -3,9 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>AI课程学习助手 - 每日课表推送</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Firebase SDK - 使用Google CDN -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js" crossorigin></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js" crossorigin></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js" crossorigin></script>
+    
+    <!-- 文件解析库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 </head>
 <body>
     <div class="container">
@@ -26,6 +36,13 @@
                     <div class="progress-bar-mini">
                         <div class="progress-bar-mini-fill" id="progressBarMini"></div>
                     </div>
+                </div>
+                <div class="auth-section" id="authSection">
+                    <div class="auth-status" id="authStatus">
+                        <span class="auth-icon">🔒</span>
+                        <span>未登录</span>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="authBtn">登录</button>
                 </div>
             </div>
         </header>
@@ -99,6 +116,9 @@
                     <div class="action-buttons">
                         <button class="btn btn-primary" id="markCompleted">
                             <span>✓</span> 标记已完成
+                        </button>
+                        <button class="btn btn-warning" id="markIncomplete">
+                            <span>◯</span> 未完成学习
                         </button>
                         <button class="btn btn-secondary" id="openSelfTest">
                             <span>📊</span> 记录学习情况
@@ -221,12 +241,9 @@
                     </div>
                     <div class="api-config-form" id="apiConfigForm">
                         <div class="api-input-group">
-                            <label>DeepSeek API Key（LLM调用）</label>
+                            <label>DeepSeek API Key（LLM调用和Embedding）</label>
                             <input type="text" id="deepseekApiKey" placeholder="输入DeepSeek API Key" value="">
-                        </div>
-                        <div class="api-input-group">
-                            <label>智源BGE API Key（Embedding）</label>
-                            <input type="text" id="bgeApiKey" placeholder="输入智源BGE API Key（可选）" value="">
+                            <p class="api-hint">配置后可使用AI问答和语义搜索功能</p>
                         </div>
                         <button class="btn btn-primary btn-sm" id="saveApiKeys">保存配置</button>
                     </div>
@@ -239,6 +256,9 @@
                     </button>
                     <button class="btn btn-secondary" id="exportExcelBtn">
                         <span>📤</span> 导出Excel
+                    </button>
+                    <button class="btn btn-accent" id="uploadScheduleBtn">
+                        <span>📥</span> 上传课程表
                     </button>
                 </div>
 
@@ -346,6 +366,101 @@
                 <div class="modal-footer">
                     <button class="btn btn-primary" id="submitTest">保存记录</button>
                     <button class="btn btn-secondary" id="cancelTest">取消</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 上传课程表模态框 -->
+        <div class="modal-overlay" id="uploadScheduleModalOverlay">
+            <div class="modal" id="uploadScheduleModal">
+                <div class="modal-header">
+                    <h3 id="uploadScheduleModalTitle">📥 上传课程表</h3>
+                    <button class="close-btn" id="closeUploadScheduleModal">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div class="upload-area" id="uploadArea">
+                        <input type="file" id="scheduleFileInput" accept=".xlsx,.xls,.csv,.docx,.doc,.pdf,.txt,.jpg,.jpeg,.png,.gif" multiple>
+                        <div class="upload-icon">📁</div>
+                        <div class="upload-text">点击或拖拽文件到此处</div>
+                        <div class="upload-hint">支持格式：Excel、Word、PDF、图片、文本</div>
+                    </div>
+                    
+                    <div class="file-list" id="fileList" style="display: none;">
+                        <h4>已选择文件</h4>
+                        <ul id="selectedFiles"></ul>
+                    </div>
+                    
+                    <div class="upload-loading" id="uploadLoading" style="display: none;">
+                        <div class="loading-spinner"></div>
+                        <p id="loadingText">正在解析文件...</p>
+                    </div>
+                    
+                    <div class="upload-result" id="uploadResult" style="display: none;">
+                        <h4>📋 解析结果预览</h4>
+                        <div class="result-courses" id="resultCourses"></div>
+                        <div class="result-actions">
+                            <button class="btn btn-primary" id="confirmUpload">确认导入</button>
+                            <button class="btn btn-secondary" id="cancelUpload">取消</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 登录模态框 -->
+        <div class="modal-overlay" id="authModalOverlay">
+            <div class="modal" id="authModal">
+                <div class="modal-header">
+                    <h3 id="authModalTitle">🔐 登录</h3>
+                    <button class="close-btn" id="closeAuthModal">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div class="auth-tabs">
+                        <button class="auth-tab active" id="loginTab">登录</button>
+                        <button class="auth-tab" id="registerTab">注册</button>
+                    </div>
+                    
+                    <!-- 登录表单 -->
+                    <div class="auth-form" id="loginForm">
+                        <div class="form-group">
+                            <label for="loginEmail">邮箱</label>
+                            <input type="email" id="loginEmail" placeholder="输入邮箱地址">
+                        </div>
+                        <div class="form-group">
+                            <label for="loginPassword">密码</label>
+                            <input type="password" id="loginPassword" placeholder="输入密码">
+                        </div>
+                        <div class="form-group">
+                            <label>
+                                <input type="checkbox" id="rememberMe" checked>
+                                记住登录状态
+                            </label>
+                        </div>
+                        <button class="btn btn-primary" id="submitLogin">登录</button>
+                        <button class="btn btn-secondary" id="forgotPassword">忘记密码</button>
+                    </div>
+                    
+                    <!-- 注册表单 -->
+                    <div class="auth-form" id="registerForm" style="display: none;">
+                        <div class="form-group">
+                            <label for="registerEmail">邮箱</label>
+                            <input type="email" id="registerEmail" placeholder="输入邮箱地址">
+                        </div>
+                        <div class="form-group">
+                            <label for="registerPassword">密码</label>
+                            <input type="password" id="registerPassword" placeholder="输入密码（至少6位）">
+                        </div>
+                        <div class="form-group">
+                            <label for="registerConfirmPassword">确认密码</label>
+                            <input type="password" id="registerConfirmPassword" placeholder="再次输入密码">
+                        </div>
+                        <button class="btn btn-primary" id="submitRegister">注册</button>
+                    </div>
+                    
+                    <!-- Firebase配置提示 -->
+                    <div class="form-hint" style="margin-top: 1rem;">
+                        ⚠️ 请先在Firebase控制台启用Email/Password认证
+                    </div>
                 </div>
             </div>
         </div>

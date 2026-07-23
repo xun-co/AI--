@@ -1,3 +1,583 @@
+// alert('script.js开始加载...');
+
+// ==================== Firebase配置 ====================
+const firebaseConfig = {
+    apiKey: "AIzaSyCeYcNSLC4JHuiri1HysoC1h7c2pxzagXY",
+    authDomain: "ai-course-scheduler-62b4e.firebaseapp.com",
+    projectId: "ai-course-scheduler-62b4e",
+    storageBucket: "ai-course-scheduler-62b4e.firebasestorage.app",
+    messagingSenderId: "949503763016",
+    appId: "1:949503763016:web:548e95a1fe35502f686e7d",
+    measurementId: "G-839F1P0116"
+};
+
+// 初始化Firebase
+let firebaseApp = null;
+let firebaseAuth = null;
+let firebaseFirestore = null;
+let currentUser = null;
+
+// 动态加载Firebase SDK
+async function loadFirebaseSDK() {
+    // 先尝试本地文件，再尝试CDN
+    const localUrls = [
+        'js/lib/firebase-app.js',
+        'js/lib/firebase-auth.js',
+        'js/lib/firebase-firestore.js'
+    ];
+    const cdnUrls = [
+        'https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js',
+        'https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js',
+        'https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js'
+    ];
+    
+    const urls = [...localUrls, ...cdnUrls];
+    
+    for (let i = 0; i < urls.length; i++) {
+        const url = urls[i];
+        try {
+            const response = await fetch(url);
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            const scriptContent = await response.text();
+            
+            // 检查是否是真实的SDK（包含SDK_VERSION）
+            if (!scriptContent.includes('SDK_VERSION')) {
+                console.warn(`跳过非SDK文件: ${url}`);
+                continue;
+            }
+            
+            const script = document.createElement('script');
+            script.textContent = scriptContent;
+            document.head.appendChild(script);
+            console.log(`成功加载: ${url}`);
+            
+            // 如果是app.js，等待它执行
+            if (url.includes('firebase-app')) {
+                await new Promise((resolve) => {
+                    let attempts = 0;
+                    const checkInterval = setInterval(() => {
+                        attempts++;
+                        try {
+                            if (typeof firebase !== 'undefined') {
+                                clearInterval(checkInterval);
+                                resolve();
+                            }
+                        } catch (e) {}
+                        if (attempts >= 10) {
+                            clearInterval(checkInterval);
+                            resolve();
+                        }
+                    }, 50);
+                });
+            }
+        } catch (error) {
+            console.error(`加载失败: ${url}`, error);
+            // 如果是本地文件失败，继续尝试下一个
+            if (i < localUrls.length - 1) {
+                continue;
+            }
+            // 如果是CDN文件失败，返回false
+            if (i >= localUrls.length) {
+                return false;
+            }
+        }
+    }
+    
+    // 等待脚本执行
+    return new Promise((resolve) => {
+        let attempts = 0;
+        const maxAttempts = 20;
+        const checkInterval = setInterval(() => {
+            attempts++;
+            try {
+                if (typeof firebase !== 'undefined') {
+                    clearInterval(checkInterval);
+                    console.log('Firebase SDK动态加载完成！');
+                    resolve(true);
+                }
+            } catch (e) {
+                // 继续等待
+            }
+            
+            if (attempts >= maxAttempts) {
+                clearInterval(checkInterval);
+                resolve(false);
+            }
+        }, 100);
+    });
+}
+
+function initFirebase() {
+    if (!firebaseConfig.apiKey || firebaseConfig.apiKey === "YOUR_API_KEY") {
+        console.warn('Firebase未配置，使用本地存储模式');
+        return false;
+    }
+    
+    // 检查firebase是否已加载 - 使用try-catch防止ReferenceError
+    let firebaseAvailable = false;
+    try {
+        firebaseAvailable = typeof firebase !== 'undefined';
+    } catch (e) {
+        firebaseAvailable = false;
+    }
+    
+    // 如果SDK还没加载完成，尝试动态加载
+    if (!firebaseAvailable) {
+        console.log('尝试动态加载Firebase SDK...');
+        loadFirebaseSDK().then((success) => {
+            if (success) {
+                initFirebase();
+            } else {
+                console.warn('Firebase SDK动态加载失败');
+                showNotification('⚠️ Firebase SDK加载失败，已切换到本地存储模式', 'info');
+            }
+        });
+        return false;
+    }
+    
+    // 检查是否是真实的Firebase SDK
+    let isRealFirebase = false;
+    if (firebaseAvailable) {
+        try {
+            // 真实的Firebase SDK会有SDK_VERSION属性或更复杂的结构
+            isRealFirebase = !!firebase.SDK_VERSION || typeof firebase.initializeApp === 'function' && typeof firebase.auth === 'function' && typeof firebase.firestore === 'function';
+            console.log('Firebase SDK检测:', { SDK_VERSION: firebase.SDK_VERSION, isRealFirebase });
+        } catch (e) {
+            isRealFirebase = false;
+        }
+    }
+    
+    if (!isRealFirebase) {
+        console.warn('Firebase SDK无法加载或使用的是占位文件');
+        // 在DOM加载完成后显示通知
+        setTimeout(() => {
+            showNotification('⚠️ Firebase SDK未加载，已切换到本地存储模式。请按README配置VPN并下载SDK文件。', 'info');
+        }, 1000);
+        return false;
+    }
+    
+    try {
+        firebaseApp = firebase.initializeApp(firebaseConfig);
+        firebaseAuth = firebase.auth();
+        firebaseFirestore = firebase.firestore();
+        
+        // 启用离线支持
+        firebaseFirestore.enablePersistence()
+            .catch((err) => {
+                if (err.code === 'failed-precondition') {
+                    console.warn('Firestore离线支持失败：多标签页同时打开');
+                } else if (err.code === 'unimplemented') {
+                    console.warn('Firestore离线支持失败：当前浏览器不支持');
+                }
+            });
+        
+        // 检测当前用户状态
+        firebaseAuth.onAuthStateChanged((user) => {
+            if (user) {
+                currentUser = user;
+                localStorage.setItem('currentUser', JSON.stringify({ email: user.email, uid: user.uid }));
+                updateAuthUI();
+                syncDataFromFirestore();
+                console.log('Firebase用户已登录:', user.email);
+                showNotification('已登录，正在同步云端数据...', 'info');
+            } else {
+                console.log('Firebase用户未登录');
+            }
+        });
+        
+        console.log('Firebase初始化成功！');
+        return true;
+    } catch (error) {
+        console.error('Firebase初始化失败:', error);
+        return false;
+    }
+}
+
+// ==================== 认证功能 ====================
+
+// 打开登录模态框
+function openAuthModal() {
+    document.getElementById('authModalOverlay').classList.add('active');
+}
+
+// 关闭登录模态框
+function closeAuthModal() {
+    document.getElementById('authModalOverlay').classList.remove('active');
+}
+
+// 切换登录/注册标签
+function switchAuthTab(tab) {
+    const loginTab = document.getElementById('loginTab');
+    const registerTab = document.getElementById('registerTab');
+    const loginForm = document.getElementById('loginForm');
+    const registerForm = document.getElementById('registerForm');
+    
+    if (tab === 'login') {
+        loginTab.classList.add('active');
+        registerTab.classList.remove('active');
+        loginForm.style.display = 'block';
+        registerForm.style.display = 'none';
+        document.getElementById('authModalTitle').textContent = '🔐 登录';
+    } else {
+        registerTab.classList.add('active');
+        loginTab.classList.remove('active');
+        registerForm.style.display = 'block';
+        loginForm.style.display = 'none';
+        document.getElementById('authModalTitle').textContent = '📝 注册';
+    }
+}
+
+// 登录
+async function login(email, password) {
+    console.log('login函数被调用:', email, password);
+    console.log('firebaseAuth:', firebaseAuth);
+    console.log('firebaseApp:', firebaseApp);
+    console.log('firebaseFirestore:', firebaseFirestore);
+    
+    // 如果Firebase可用，使用Firebase认证
+    if (firebaseAuth) {
+        try {
+            const result = await firebaseAuth.signInWithEmailAndPassword(email, password);
+            currentUser = result.user;
+            localStorage.setItem('currentUser', JSON.stringify({ email: currentUser.email, uid: currentUser.uid }));
+            updateAuthUI();
+            closeAuthModal();
+            await syncDataFromFirestore();
+            showNotification('登录成功！已同步云端数据');
+        } catch (error) {
+            console.error('Firebase登录失败:', error);
+            showNotification(`登录失败：${error.message}`, 'error');
+        }
+    } else {
+        // 降级到本地存储模式
+        try {
+            const users = JSON.parse(localStorage.getItem('localUsers') || '{}');
+            
+            if (!users[email]) {
+                showNotification('该邮箱未注册！', 'error');
+                return;
+            }
+            
+            const hashedPassword = btoa(password);
+            if (users[email].password !== hashedPassword) {
+                showNotification('密码错误！', 'error');
+                return;
+            }
+            
+            currentUser = { email };
+            localStorage.setItem('currentUser', JSON.stringify(currentUser));
+            
+            updateAuthUI();
+            closeAuthModal();
+            showNotification('登录成功！（本地模式）');
+        } catch (error) {
+            showNotification(`登录失败：${error.message}`, 'error');
+        }
+    }
+}
+
+// 注册
+async function register(email, password) {
+    console.log('register函数被调用:', email, password);
+    
+    // 如果Firebase可用，使用Firebase认证
+    if (firebaseAuth) {
+        try {
+            const result = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+            currentUser = result.user;
+            localStorage.setItem('currentUser', JSON.stringify({ email: currentUser.email, uid: currentUser.uid }));
+            await createUserProfile(currentUser.uid, email);
+            updateAuthUI();
+            closeAuthModal();
+            showNotification('注册成功！已创建云端账户');
+        } catch (error) {
+            console.error('Firebase注册失败:', error);
+            showNotification(`注册失败：${error.message}`, 'error');
+        }
+    } else {
+        // 降级到本地存储模式
+        try {
+            const users = JSON.parse(localStorage.getItem('localUsers') || '{}');
+            
+            if (users[email]) {
+                showNotification('该邮箱已被注册！', 'error');
+                return;
+            }
+            
+            const hashedPassword = btoa(password);
+            
+            users[email] = {
+                email,
+                password: hashedPassword,
+                createdAt: Date.now()
+            };
+            
+            localStorage.setItem('localUsers', JSON.stringify(users));
+            
+            currentUser = { email };
+            localStorage.setItem('currentUser', JSON.stringify(currentUser));
+            
+            updateAuthUI();
+            closeAuthModal();
+            showNotification('注册成功！（本地模式）');
+        } catch (error) {
+            showNotification(`注册失败：${error.message}`, 'error');
+        }
+    }
+}
+
+// 退出登录
+async function logout() {
+    if (firebaseAuth) {
+        try {
+            await firebaseAuth.signOut();
+            currentUser = null;
+            localStorage.removeItem('currentUser');
+            updateAuthUI();
+            showNotification('已退出登录，云端数据已保存');
+        } catch (error) {
+            showNotification(`退出失败：${error.message}`, 'error');
+        }
+    } else {
+        try {
+            currentUser = null;
+            localStorage.removeItem('currentUser');
+            updateAuthUI();
+            showNotification('已退出登录');
+        } catch (error) {
+            showNotification(`退出失败：${error.message}`, 'error');
+        }
+    }
+}
+
+// 创建用户Profile
+async function createUserProfile(uid, email) {
+    if (!firebaseFirestore) return;
+    try {
+        await firebaseFirestore.collection('users').doc(uid).set({
+            email,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+    } catch (error) {
+        console.error('创建用户Profile失败:', error);
+    }
+}
+
+// 从Firestore同步数据
+async function syncDataFromFirestore() {
+    if (!firebaseFirestore || !currentUser) return;
+    
+    try {
+        const uid = currentUser.uid;
+        
+        // 同步学习记录
+        const studyRecordsRef = firebaseFirestore.collection('users').doc(uid).collection('studyRecords');
+        const studyRecordsSnapshot = await studyRecordsRef.get();
+        const cloudStudyRecords = {};
+        studyRecordsSnapshot.forEach(doc => {
+            cloudStudyRecords[doc.id] = doc.data();
+        });
+        if (Object.keys(cloudStudyRecords).length > 0) {
+            localStorage.setItem('studyRecords', JSON.stringify(cloudStudyRecords));
+            loadStudyRecords();
+        }
+        
+        // 同步搜索历史
+        const searchHistoryRef = firebaseFirestore.collection('users').doc(uid).collection('searchHistory');
+        const searchHistorySnapshot = await searchHistoryRef.get();
+        const cloudSearchHistory = [];
+        searchHistorySnapshot.forEach(doc => {
+            cloudSearchHistory.push(doc.data());
+        });
+        if (cloudSearchHistory.length > 0) {
+            localStorage.setItem('searchHistory', JSON.stringify(cloudSearchHistory));
+        }
+        
+        showNotification('云端数据同步完成');
+    } catch (error) {
+        console.error('同步数据失败:', error);
+    }
+}
+
+// 保存学习记录到Firestore
+async function saveStudyRecordToFirestore(date, record) {
+    if (!firebaseFirestore || !currentUser) return;
+    
+    try {
+        const uid = currentUser.uid;
+        await firebaseFirestore.collection('users').doc(uid).collection('studyRecords').doc(date).set(record);
+    } catch (error) {
+        console.error('保存学习记录失败:', error);
+    }
+}
+
+// 保存搜索历史到Firestore
+async function saveSearchHistoryToFirestore(query, resultCount, searchType, aiAnswer) {
+    if (!firebaseFirestore || !currentUser) return;
+    
+    try {
+        const uid = currentUser.uid;
+        await firebaseFirestore.collection('users').doc(uid).collection('searchHistory').add({
+            query,
+            resultCount,
+            searchType,
+            aiAnswer,
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+        });
+    } catch (error) {
+        console.error('保存搜索历史失败:', error);
+    }
+}
+
+// 更新认证UI
+function updateAuthUI() {
+    const authStatus = document.getElementById('authStatus');
+    const authBtn = document.getElementById('authBtn');
+    
+    if (currentUser) {
+        authStatus.innerHTML = `
+            <span class="auth-icon">✅</span>
+            <span>${currentUser.email}</span>
+        `;
+        authBtn.textContent = '退出';
+        authBtn.onclick = logout;
+    } else {
+        authStatus.innerHTML = `
+            <span class="auth-icon">🔒</span>
+            <span>未登录</span>
+        `;
+        authBtn.textContent = '登录';
+        authBtn.onclick = openAuthModal;
+    }
+}
+
+// 监听认证状态变化
+function onAuthStateChanged(callback) {
+    if (!firebaseAuth) return;
+    
+    firebaseAuth.onAuthStateChanged((user) => {
+        currentUser = user;
+        updateAuthUI();
+        if (callback) callback(user);
+    });
+}
+
+// ==================== Firestore数据操作 ====================
+
+// 获取用户数据集合引用
+function getUserCollection(collectionName) {
+    if (!currentUser || !firebaseFirestore) return null;
+    return firebaseFirestore.collection('users').doc(currentUser.uid).collection(collectionName);
+}
+
+// 同步学习记录到Firestore
+async function syncStudyRecordToFirestore(date, record) {
+    console.log('syncStudyRecordToFirestore - currentUser:', currentUser);
+    console.log('syncStudyRecordToFirestore - firebaseFirestore:', firebaseFirestore);
+    
+    const collection = getUserCollection('studyRecords');
+    console.log('syncStudyRecordToFirestore - collection:', collection);
+    
+    if (!collection) {
+        console.warn('无法获取collection，跳过同步');
+        return;
+    }
+    
+    try {
+        await collection.doc(date).set(record);
+        console.log('学习记录同步到Firestore成功:', date);
+    } catch (error) {
+        console.error('同步学习记录失败:', error);
+    }
+}
+
+// 同步知识库到Firestore
+async function syncKnowledgeToFirestore(knowledge) {
+    const collection = getUserCollection('knowledge');
+    if (!collection) return;
+    
+    try {
+        await collection.doc(knowledge.id).set(knowledge);
+    } catch (error) {
+        console.error('同步知识库失败:', error);
+    }
+}
+
+// 同步搜索历史到Firestore
+async function syncSearchHistoryToFirestore(record) {
+    const collection = getUserCollection('searchHistory');
+    if (!collection) return;
+    
+    try {
+        await collection.doc(record.id).set(record);
+    } catch (error) {
+        console.error('同步搜索历史失败:', error);
+    }
+}
+
+// 从Firestore同步数据
+async function syncDataFromFirestore() {
+    if (!currentUser) return;
+    
+    // 同步学习记录
+    const studyRecordsCollection = getUserCollection('studyRecords');
+    if (studyRecordsCollection) {
+        try {
+            const snapshot = await studyRecordsCollection.get();
+            const records = {};
+            snapshot.forEach(doc => {
+                records[doc.id] = doc.data();
+            });
+            
+            // 合并到localStorage
+            const localRecords = JSON.parse(localStorage.getItem('studyRecords') || '{}');
+            localStorage.setItem('studyRecords', JSON.stringify({ ...localRecords, ...records }));
+            
+            // 更新UI
+            renderHistory();
+        } catch (error) {
+            console.error('同步学习记录失败:', error);
+        }
+    }
+    
+    // 同步知识库
+    const knowledgeCollection = getUserCollection('knowledge');
+    if (knowledgeCollection) {
+        try {
+            const snapshot = await knowledgeCollection.get();
+            snapshot.forEach(async doc => {
+                const knowledge = doc.data();
+                await saveKnowledge(knowledge);
+            });
+            
+            // 更新UI
+            await renderKnowledgeList();
+        } catch (error) {
+            console.error('同步知识库失败:', error);
+        }
+    }
+    
+    // 同步搜索历史
+    const searchHistoryCollection = getUserCollection('searchHistory');
+    if (searchHistoryCollection) {
+        try {
+            const snapshot = await searchHistoryCollection.get();
+            const records = [];
+            snapshot.forEach(doc => {
+                records.push(doc.data());
+            });
+            
+            // 合并到localStorage
+            const localHistory = JSON.parse(localStorage.getItem('searchHistory') || '[]');
+            localStorage.setItem('searchHistory', JSON.stringify([...records, ...localHistory]));
+        } catch (error) {
+            console.error('同步搜索历史失败:', error);
+        }
+    }
+    
+    showNotification('数据已同步');
+}
+
 const coursesData = [
     {"id": 1, "month": "7月", "week": "W1", "phase": "python与工程地基", "date": "2026-07-22", "weekday": "周三", "dayNumber": 1, "theme": "Python快速上手（一）", "topics": ["变量", "数据类型", "输入输出", "字符串操作"], "course": {"platform": "B站", "search": "黑马程序员 Python入门教程 2024", "content": "P1-P60", "url": "https://search.bilibili.com/all?keyword=黑马程序员%20Python入门教程%202024"}, "mastery": "能独立运行Python程序，完成基本的数据操作", "assessment": "完成当天代码练习，并提交至GitHub", "type": "learning"},
     {"id": 2, "month": "7月", "week": "W1", "phase": "python与工程地基", "date": "2026-07-23", "weekday": "周四", "dayNumber": 2, "theme": "Python快速上手（二）", "topics": ["列表/字典", "if/for/while逻辑控制"], "course": {"platform": "B站", "search": "黑马程序员 Python入门教程 2024", "content": "P61-P120", "url": "https://search.bilibili.com/all?keyword=黑马程序员%20Python入门教程%202024"}, "mastery": "能使用条件判断和循环结构处理数据", "assessment": "完成当天代码练习，并提交至GitHub", "type": "learning"},
@@ -440,6 +1020,9 @@ function submitSelfTest() {
 
     localStorage.setItem('studyRecords', JSON.stringify(studyRecords));
     
+    // 同步到Firestore
+    syncStudyRecordToFirestore(dateToSave, studyRecords[dateToSave]);
+    
     closeModal();
     
     if (currentCourse && currentCourse.date === dateToSave) {
@@ -463,12 +1046,38 @@ function markCompleted() {
     
     localStorage.setItem('studyRecords', JSON.stringify(studyRecords));
     
+    // 同步到Firestore
+    syncStudyRecordToFirestore(currentCourse.date, studyRecords[currentCourse.date]);
+    
     renderTodayCard(currentCourse);
     updateProgress();
     renderHistory();
     generateCalendar(currentCalendarDate.getFullYear(), currentCalendarDate.getMonth());
     
     showNotification('已标记为完成！');
+}
+
+// 标记为未完成
+function markIncomplete() {
+    if (!currentCourse) return;
+
+    if (!studyRecords[currentCourse.date]) {
+        studyRecords[currentCourse.date] = {};
+    }
+    studyRecords[currentCourse.date].completed = false;
+    studyRecords[currentCourse.date].timestamp = Date.now();
+    
+    localStorage.setItem('studyRecords', JSON.stringify(studyRecords));
+    
+    // 同步到Firestore
+    syncStudyRecordToFirestore(currentCourse.date, studyRecords[currentCourse.date]);
+    
+    renderTodayCard(currentCourse);
+    updateProgress();
+    renderHistory();
+    generateCalendar(currentCalendarDate.getFullYear(), currentCalendarDate.getMonth());
+    
+    showNotification('已标记为未完成！');
 }
 
 function prevMonth() {
@@ -504,25 +1113,32 @@ function goToToday() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    console.log('DOMContentLoaded - 开始初始化...');
+    
     updateCurrentDate();
+    console.log('DOMContentLoaded - updateCurrentDate完成');
     
     const todayStr = formatDate(new Date());
     const todayCourse = getCourseByDate(todayStr);
     renderTodayCard(todayCourse);
+    console.log('DOMContentLoaded - renderTodayCard完成');
     
     generateCalendar(currentCalendarDate.getFullYear(), currentCalendarDate.getMonth());
     updateProgress();
     renderHistory();
+    console.log('DOMContentLoaded - 日历和进度更新完成');
     
     document.getElementById('prevDayBtn').addEventListener('click', prevDay);
     document.getElementById('todayBtn').addEventListener('click', goToToday);
     document.getElementById('prevMonth').addEventListener('click', prevMonth);
     document.getElementById('nextMonth').addEventListener('click', nextMonth);
     document.getElementById('markCompleted').addEventListener('click', markCompleted);
+    document.getElementById('markIncomplete').addEventListener('click', markIncomplete);
     document.getElementById('openSelfTest').addEventListener('click', openSelfTestModal);
     document.getElementById('closeModal').addEventListener('click', closeModal);
     document.getElementById('cancelTest').addEventListener('click', closeModal);
     document.getElementById('submitTest').addEventListener('click', submitSelfTest);
+    console.log('DOMContentLoaded - 课程事件绑定完成');
     
     document.getElementById('modalOverlay').addEventListener('click', (e) => {
         if (e.target === document.getElementById('modalOverlay')) {
@@ -530,16 +1146,68 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    // 初始化Firebase - 添加延迟等待SDK加载
+    setTimeout(() => {
+        initFirebase();
+        console.log('DOMContentLoaded - Firebase初始化完成');
+    }, 500);
+    
+    // 绑定认证事件
+    console.log('DOMContentLoaded - 开始绑定认证事件');
+    document.getElementById('authBtn').addEventListener('click', openAuthModal);
+    document.getElementById('closeAuthModal').addEventListener('click', closeAuthModal);
+    document.getElementById('loginTab').addEventListener('click', () => switchAuthTab('login'));
+    document.getElementById('registerTab').addEventListener('click', () => switchAuthTab('register'));
+    document.getElementById('submitLogin').addEventListener('click', () => {
+        const email = document.getElementById('loginEmail').value;
+        const password = document.getElementById('loginPassword').value;
+        login(email, password);
+    });
+    document.getElementById('submitRegister').addEventListener('click', () => {
+        const email = document.getElementById('registerEmail').value;
+        const password = document.getElementById('registerPassword').value;
+        const confirmPassword = document.getElementById('registerConfirmPassword').value;
+        
+        if (password !== confirmPassword) {
+            showNotification('两次输入的密码不一致！', 'error');
+            return;
+        }
+        
+        if (password.length < 6) {
+            showNotification('密码至少需要6位！', 'error');
+            return;
+        }
+        
+        register(email, password);
+    });
+    
+    // 点击模态框外部关闭
+    document.getElementById('authModalOverlay').addEventListener('click', (e) => {
+        if (e.target === document.getElementById('authModalOverlay')) {
+            closeAuthModal();
+        }
+    });
+    
+    // 监听认证状态变化
+    onAuthStateChanged((user) => {
+        if (user) {
+            // 用户已登录，同步数据
+            syncDataFromFirestore();
+        }
+    });
+
     // 初始化知识库
     initKnowledgeBase();
+    
+    // 初始化课程表上传功能
+    initUploadSchedule();
 });
 
 // ==================== RAG知识库功能 ====================
 
-// API配置
+// API配置 - 仅使用DeepSeek API
 let apiConfig = {
-    deepseekApiKey: localStorage.getItem('deepseekApiKey') || '',
-    bgeApiKey: localStorage.getItem('bgeApiKey') || ''
+    deepseekApiKey: localStorage.getItem('deepseekApiKey') || ''
 };
 
 // IndexedDB数据库名称和版本
@@ -644,22 +1312,22 @@ async function getKnowledgeById(id) {
 
 // ==================== Embedding API ====================
 
-// 使用智源BGE API获取向量
+// 使用DeepSeek API获取向量
 async function getEmbedding(text) {
-    if (!apiConfig.bgeApiKey) {
-        // 如果没有配置API Key，使用简单的哈希作为向量（仅用于演示）
+    if (!apiConfig.deepseekApiKey) {
+        // 如果没有配置DeepSeek API Key，使用简单的哈希作为向量（仅用于演示）
         return generateSimpleEmbedding(text);
     }
     
     try {
-        const response = await fetch('https://open.bigmodel.cn/api/paas/v4/embeddings', {
+        const response = await fetch('https://api.deepseek.com/v1/embeddings', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiConfig.bgeApiKey}`
+                'Authorization': `Bearer ${apiConfig.deepseekApiKey}`
             },
             body: JSON.stringify({
-                model: 'bge-large-zh',
+                model: 'deepseek-chat',
                 input: text
             })
         });
@@ -670,7 +1338,7 @@ async function getEmbedding(text) {
         }
         throw new Error('获取Embedding失败');
     } catch (error) {
-        console.error('Embedding API调用失败:', error);
+        console.error('DeepSeek Embedding API调用失败:', error);
         return generateSimpleEmbedding(text);
     }
 }
@@ -820,7 +1488,6 @@ ${context}
 async function initKnowledgeBase() {
     // 加载API配置
     document.getElementById('deepseekApiKey').value = apiConfig.deepseekApiKey;
-    document.getElementById('bgeApiKey').value = apiConfig.bgeApiKey;
     
     // 渲染知识库列表
     await renderKnowledgeList();
@@ -855,10 +1522,8 @@ function toggleApiConfig() {
 // 保存API配置
 function saveApiKeys() {
     apiConfig.deepseekApiKey = document.getElementById('deepseekApiKey').value;
-    apiConfig.bgeApiKey = document.getElementById('bgeApiKey').value;
     
     localStorage.setItem('deepseekApiKey', apiConfig.deepseekApiKey);
-    localStorage.setItem('bgeApiKey', apiConfig.bgeApiKey);
     
     showNotification('API配置已保存！');
     toggleApiConfig();
@@ -1204,4 +1869,364 @@ async function exportToExcel() {
     XLSX.writeFile(wb, fileName);
     
     showNotification('Excel文件已导出！');
+}
+
+// ==================== 课程表上传功能 ====================
+
+let parsedCourses = [];
+
+// 打开上传课程表模态框
+function openUploadScheduleModal() {
+    document.getElementById('uploadScheduleModalOverlay').classList.add('active');
+    resetUploadState();
+}
+
+// 关闭上传课程表模态框
+function closeUploadScheduleModal() {
+    document.getElementById('uploadScheduleModalOverlay').classList.remove('active');
+    resetUploadState();
+}
+
+// 重置上传状态
+function resetUploadState() {
+    document.getElementById('uploadArea').style.display = 'block';
+    document.getElementById('fileList').style.display = 'none';
+    document.getElementById('uploadLoading').style.display = 'none';
+    document.getElementById('uploadResult').style.display = 'none';
+    document.getElementById('scheduleFileInput').value = '';
+    document.getElementById('selectedFiles').innerHTML = '';
+    document.getElementById('resultCourses').innerHTML = '';
+    parsedCourses = [];
+}
+
+// 解析文件内容
+async function parseFile(file) {
+    const extension = file.name.split('.').pop().toLowerCase();
+    
+    try {
+        switch (extension) {
+            case 'xlsx':
+            case 'xls':
+            case 'csv':
+                return await parseExcel(file);
+            case 'docx':
+            case 'doc':
+                return await parseWord(file);
+            case 'pdf':
+                return await parsePDF(file);
+            case 'txt':
+                return await parseText(file);
+            case 'jpg':
+            case 'jpeg':
+            case 'png':
+            case 'gif':
+                return await parseImage(file);
+            default:
+                return await parseText(file);
+        }
+    } catch (error) {
+        console.error('解析文件失败:', error);
+        return null;
+    }
+}
+
+// 解析Excel文件
+async function parseExcel(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                
+                let text = '';
+                workbook.SheetNames.forEach(sheetName => {
+                    const worksheet = workbook.Sheets[sheetName];
+                    text += XLSX.utils.sheet_to_csv(worksheet) + '\n\n';
+                });
+                
+                resolve(text);
+            } catch (error) {
+                reject(error);
+            }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+// 解析Word文件
+async function parseWord(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                const arrayBuffer = e.target.result;
+                const result = await mammoth.extractRawText({ arrayBuffer });
+                resolve(result.value);
+            } catch (error) {
+                reject(error);
+            }
+        };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+// 解析PDF文件（使用AI进行文本提取）
+async function parsePDF(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                // 将PDF转换为base64，准备发送给AI
+                const base64Data = e.target.result.split(',')[1];
+                
+                // 由于没有pdf.js，我们将PDF数据发送给AI进行解析
+                // 先返回一个提示，告诉用户我们会尝试使用AI解析
+                resolve(`[PDF文件：${file.name}]\n\n提示：PDF文件需要AI进行解析。建议上传Excel、Word或文本格式的课程表，识别效果更好。\n\n文件大小：${(file.size / 1024).toFixed(1)} KB\n\n请手动输入课程表内容：`);
+            } catch (error) {
+                reject(error);
+            }
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
+// 解析文本文件
+async function parseText(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            resolve(e.target.result);
+        };
+        reader.onerror = reject;
+        reader.readAsText(file);
+    });
+}
+
+// 解析图片文件（OCR）
+async function parseImage(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            // 使用简单的图片转文本（由于Tesseract.js体积较大，这里使用简化方案）
+            // 在实际应用中，应该使用Tesseract.js进行OCR识别
+            // 这里先返回一个提示，告诉用户需要上传可识别的文本格式
+            resolve(`[图片文件：${file.name}]\n\n提示：图片格式的课程表需要OCR识别，建议上传Excel、Word或PDF格式的课程表，识别效果更好。\n\n请手动输入课程表内容：`);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+}
+
+// 使用AI解析课程表文本
+async function parseScheduleWithAI(text) {
+    if (!apiConfig.deepseekApiKey) {
+        showNotification('请先配置DeepSeek API Key！', 'error');
+        return null;
+    }
+    
+    // 获取现有课程表数据结构作为参考
+    const sampleCourse = coursesData[0];
+    const schema = JSON.stringify(sampleCourse, null, 2);
+    
+    const prompt = `你是一个课程表解析专家。请根据以下文本内容，提取课程信息并转换为结构化的JSON数组。
+
+文本内容：
+${text}
+
+目标格式（参考）：
+${schema}
+
+要求：
+1. 识别日期（格式：YYYY-MM-DD）、星期、课程主题、学习内容、掌握程度等信息
+2. 如果文本中没有明确的日期，可以根据内容推断或留空
+3. 返回纯JSON数组，不要包含其他文字
+4. 确保JSON格式正确，日期字段使用字符串格式`;
+    
+    try {
+        const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${apiConfig.deepseekApiKey}`
+            },
+            body: JSON.stringify({
+                model: 'deepseek-chat',
+                messages: [
+                    { role: 'system', content: '你是一个课程表解析专家，擅长从各种格式的文本中提取结构化的课程信息。' },
+                    { role: 'user', content: prompt }
+                ],
+                temperature: 0.3,
+                max_tokens: 3000
+            })
+        });
+        
+        const data = await response.json();
+        if (data.choices && data.choices[0] && data.choices[0].message) {
+            const result = data.choices[0].message.content;
+            // 提取JSON部分
+            const jsonMatch = result.match(/\[.*\]/s);
+            if (jsonMatch) {
+                return JSON.parse(jsonMatch[0]);
+            }
+            return JSON.parse(result);
+        }
+        throw new Error('AI返回格式错误');
+    } catch (error) {
+        console.error('AI解析失败:', error);
+        showNotification(`AI解析失败：${error.message}`, 'error');
+        return null;
+    }
+}
+
+// 处理文件上传
+async function handleFileUpload(event) {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+    
+    // 显示文件列表
+    const fileList = document.getElementById('selectedFiles');
+    fileList.innerHTML = Array.from(files).map(file => 
+        `<li>📄 ${file.name} (${(file.size / 1024).toFixed(1)} KB)</li>`
+    ).join('');
+    
+    document.getElementById('uploadArea').style.display = 'none';
+    document.getElementById('fileList').style.display = 'block';
+    document.getElementById('uploadLoading').style.display = 'block';
+    
+    // 解析所有文件
+    let allText = '';
+    for (const file of files) {
+        document.getElementById('loadingText').textContent = `正在解析：${file.name}...`;
+        const text = await parseFile(file);
+        if (text) {
+            allText += text + '\n\n';
+        }
+    }
+    
+    // 使用AI解析
+    document.getElementById('loadingText').textContent = 'AI正在分析课程表...';
+    const courses = await parseScheduleWithAI(allText);
+    
+    if (courses && courses.length > 0) {
+        parsedCourses = courses;
+        renderUploadResult(courses);
+    } else {
+        showNotification('未能解析出课程表数据，请检查文件内容', 'error');
+        document.getElementById('uploadArea').style.display = 'block';
+    }
+    
+    document.getElementById('uploadLoading').style.display = 'none';
+}
+
+// 渲染上传结果
+function renderUploadResult(courses) {
+    document.getElementById('fileList').style.display = 'none';
+    document.getElementById('uploadResult').style.display = 'block';
+    
+    const resultCourses = document.getElementById('resultCourses');
+    resultCourses.innerHTML = courses.map((course, index) => `
+        <div class="result-course-item">
+            <div class="result-course-date">📅 ${course.date || '未指定日期'} ${course.weekday ? `(${course.weekday})` : ''}</div>
+            <div class="result-course-theme">📚 ${course.theme || '未指定主题'}</div>
+            ${course.topics && course.topics.length > 0 ? `
+            <div class="result-course-topics">
+                ${course.topics.map(topic => `<span class="result-course-topic">${topic}</span>`).join('')}
+            </div>
+            ` : ''}
+            ${course.mastery ? `<div class="result-course-theme" style="font-size: 0.75rem;">🎯 ${course.mastery}</div>` : ''}
+        </div>
+    `).join('');
+}
+
+// 确认导入课程表
+function confirmUploadSchedule() {
+    if (parsedCourses.length === 0) {
+        showNotification('没有可导入的课程数据', 'error');
+        return;
+    }
+    
+    // 合并到现有课程表
+    // 先移除相同日期的课程
+    const existingDates = new Set(coursesData.map(c => c.date));
+    
+    parsedCourses.forEach(course => {
+        // 如果日期已存在，替换；否则添加
+        const existingIndex = coursesData.findIndex(c => c.date === course.date);
+        
+        // 确保课程有必要的字段
+        const newCourse = {
+            id: Date.now() + Math.random(),
+            month: course.month || '',
+            week: course.week || '',
+            phase: course.phase || '',
+            date: course.date || '',
+            weekday: course.weekday || '',
+            dayNumber: course.dayNumber || null,
+            theme: course.theme || '',
+            topics: course.topics || [],
+            course: course.course || null,
+            mastery: course.mastery || '',
+            assessment: course.assessment || '',
+            type: course.type || 'learning'
+        };
+        
+        if (existingIndex >= 0) {
+            coursesData[existingIndex] = newCourse;
+        } else {
+            coursesData.push(newCourse);
+        }
+    });
+    
+    // 按日期排序
+    coursesData.sort((a, b) => new Date(a.date) - new Date(b.date));
+    
+    // 更新UI
+    const todayStr = formatDate(new Date());
+    const todayCourse = getCourseByDate(todayStr);
+    renderTodayCard(todayCourse);
+    generateCalendar(currentCalendarDate.getFullYear(), currentCalendarDate.getMonth());
+    
+    closeUploadScheduleModal();
+    showNotification(`成功导入 ${parsedCourses.length} 条课程！`);
+}
+
+// 初始化上传功能
+function initUploadSchedule() {
+    document.getElementById('uploadScheduleBtn').addEventListener('click', openUploadScheduleModal);
+    document.getElementById('closeUploadScheduleModal').addEventListener('click', closeUploadScheduleModal);
+    document.getElementById('cancelUpload').addEventListener('click', closeUploadScheduleModal);
+    document.getElementById('confirmUpload').addEventListener('click', confirmUploadSchedule);
+    document.getElementById('scheduleFileInput').addEventListener('change', handleFileUpload);
+    
+    // 点击上传区域触发文件选择
+    document.getElementById('uploadArea').addEventListener('click', () => {
+        document.getElementById('scheduleFileInput').click();
+    });
+    
+    // 拖拽支持
+    const uploadArea = document.getElementById('uploadArea');
+    uploadArea.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        uploadArea.classList.add('dragover');
+    });
+    
+    uploadArea.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+    });
+    
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+        const files = e.dataTransfer.files;
+        if (files.length > 0) {
+            const fileInput = document.getElementById('scheduleFileInput');
+            fileInput.files = files;
+            handleFileUpload({ target: { files } });
+        }
+    });
 }
